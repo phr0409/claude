@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>计时器</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f0f0f;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+  }
+  .app {
+    width: 100%;
+    max-width: 420px;
+    padding: 32px 24px;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: #1a1a1a;
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 40px;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px;
+    text-align: center;
+    border-radius: 10px;
+    font-size: 15px;
+    cursor: pointer;
+    color: #888;
+    transition: all 0.2s;
+    border: none;
+    background: none;
+  }
+  .tab.active { background: #2a2a2a; color: #fff; }
+  .display {
+    text-align: center;
+    font-size: 72px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    letter-spacing: 2px;
+    margin-bottom: 40px;
+    cursor: default;
+  }
+  .display .small { font-size: 42px; color: #666; }
+  .countdown-input {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    font-size: 72px;
+    font-weight: 300;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+  }
+  .countdown-input input {
+    width: 90px;
+    background: #1a1a1a;
+    border: 2px solid #333;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 60px;
+    font-weight: 300;
+    font-family: inherit;
+    text-align: center;
+    padding: 8px 0;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .countdown-input input:focus { border-color: #4a90d9; }
+  .countdown-input .sep { font-size: 60px; color: #555; }
+  .presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 32px;
+  }
+  .preset {
+    padding: 6px 14px;
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 20px;
+    color: #aaa;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .preset:hover { background: #2a2a2a; color: #fff; }
+  .preset.active { background: #2a2a2a; border-color: #4a90d9; color: #fff; }
+  .controls {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+  }
+  .btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-start {
+    background: #1b5e20;
+    color: #4caf50;
+    width: 80px; height: 80px;
+    font-size: 16px;
+  }
+  .btn-start:hover { background: #2e7d32; }
+  .btn-start.running { background: #5d4037; color: #ff9800; }
+  .btn-start.running:hover { background: #795548; }
+  .btn-reset {
+    background: #1a1a1a;
+    color: #888;
+    border: 1px solid #333;
+  }
+  .btn-reset:hover { background: #2a2a2a; }
+  .btn-reset:disabled { opacity: 0.3; cursor: default; }
+  .laps {
+    margin-top: 32px;
+    max-height: 200px;
+    overflow-y: auto;
+    border-top: 1px solid #1a1a1a;
+    padding-top: 16px;
+  }
+  .lap-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #111;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 14px;
+    color: #aaa;
+  }
+  .lap-row .lap-num { color: #555; }
+  .lap-row .lap-time { color: #ddd; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="tabs">
+    <button class="tab active" data-mode="stopwatch">秒表</button>
+    <button class="tab" data-mode="countdown">倒计时</button>
+  </div>
+
+  <!-- 秒表 -->
+  <div id="stopwatch-panel">
+    <div class="display" id="stopwatch-display">00:00:00<span class="small">.00</span></div>
+    <div class="controls">
+      <button class="btn btn-reset" id="sw-reset" disabled>重置</button>
+      <button class="btn btn-start" id="sw-start">开始</button>
+      <button class="btn btn-reset" id="sw-lap" disabled>记次</button>
+    </div>
+    <div class="laps" id="laps"></div>
+  </div>
+
+  <!-- 倒计时 -->
+  <div id="countdown-panel" style="display:none">
+    <div class="display">
+      <div class="countdown-input" id="cd-input">
+        <input type="number" id="cd-h" value="00" min="0" max="99"> <span class="sep">:</span>
+        <input type="number" id="cd-m" value="00" min="0" max="59"> <span class="sep">:</span>
+        <input type="number" id="cd-s" value="00" min="0" max="59">
+      </div>
+      <div class="countdown-input" id="cd-display" style="display:none">
+        <span id="cd-display-h">00</span><span class="sep">:</span>
+        <span id="cd-display-m">00</span><span class="sep">:</span>
+        <span id="cd-display-s">00</span><span class="small" id="cd-display-cs">.00</span>
+      </div>
+    </div>
+    <div class="presets" id="cd-presets">
+      <button class="preset" data-s="60">1 分</button>
+      <button class="preset" data-s="180">3 分</button>
+      <button class="preset" data-s="300">5 分</button>
+      <button class="preset" data-s="600">10 分</button>
+      <button class="preset" data-s="1800">30 分</button>
+      <button class="preset" data-s="3600">1 时</button>
+    </div>
+    <div class="controls">
+      <button class="btn btn-reset" id="cd-reset" disabled>重置</button>
+      <button class="btn btn-start" id="cd-start">开始</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ==================== 公共 ====================
+  function fmt(n) { return String(n).padStart(2, '0'); }
+
+  function formatTime(ms) {
+    const neg = ms < 0;
+    if (neg) ms = -ms;
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    const cs = Math.floor((ms % 1000) / 10);
+    return { h: fmt(h), m: fmt(m), s: fmt(s), cs: fmt(cs), neg };
+  }
+
+  function notify(title, body) {
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">⏰</text></svg>' });
+    }
+  }
+  if (Notification.permission === 'default') Notification.requestPermission();
+
+  // beep
+  let audioCtx;
+  function beep() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+      osc.start(audioCtx.currentTime);
+      osc.stop(audioCtx.currentTime + 0.4);
+    } catch (_) {}
+  }
+
+  // ==================== 秒表 ====================
+  const swDisplay = document.getElementById('stopwatch-display');
+  const swStart = document.getElementById('sw-start');
+  const swReset = document.getElementById('sw-reset');
+  const swLap = document.getElementById('sw-lap');
+  const lapsEl = document.getElementById('laps');
+
+  let swRunning = false, swStartTime = 0, swElapsed = 0, swTimer = null, lapCount = 0;
+
+  function swRender(ms) {
+    const t = formatTime(ms);
+    swDisplay.innerHTML = `${t.h}:${t.m}:${t.s}<span class="small">.${t.cs}</span>`;
+    document.title = `秒表 ${t.h}:${t.m}:${t.s}`;
+  }
+
+  function swTick() {
+    const now = performance.now();
+    swElapsed = now - swStartTime;
+    swRender(swElapsed);
+  }
+
+  swStart.addEventListener('click', () => {
+    if (swRunning) {
+      clearInterval(swTimer);
+      swElapsed = performance.now() - swStartTime;
+      swRunning = false;
+      swStart.textContent = '继续';
+      swStart.classList.remove('running');
+      swReset.disabled = false;
+      swLap.disabled = true;
+    } else {
+      swStartTime = performance.now() - swElapsed;
+      swTimer = setInterval(swTick, 10);
+      swRunning = true;
+      swStart.textContent = '暂停';
+      swStart.classList.add('running');
+      swReset.disabled = true;
+      swLap.disabled = false;
+    }
+  });
+
+  swReset.addEventListener('click', () => {
+    clearInterval(swTimer);
+    swRunning = false;
+    swElapsed = 0;
+    swStartTime = 0;
+    swTimer = null;
+    swRender(0);
+    swStart.textContent = '开始';
+    swStart.classList.remove('running');
+    swReset.disabled = true;
+    swLap.disabled = true;
+    lapCount = 0;
+    lapsEl.innerHTML = '';
+    document.title = '计时器';
+  });
+
+  swLap.addEventListener('click', () => {
+    lapCount++;
+    const t = formatTime(swElapsed);
+    const row = document.createElement('div');
+    row.className = 'lap-row';
+    row.innerHTML = `<span class="lap-num">#${lapCount}</span><span class="lap-time">${t.h}:${t.m}:${t.s}.${t.cs}</span>`;
+    lapsEl.prepend(row);
+  });
+
+  // ==================== 倒计时 ====================
+  const cdPanel = document.getElementById('countdown-panel');
+  const swPanel = document.getElementById('stopwatch-panel');
+  const cdInput = document.getElementById('cd-input');
+  const cdDisplayEl = document.getElementById('cd-display');
+  const cdH = document.getElementById('cd-h');
+  const cdM = document.getElementById('cd-m');
+  const cdS = document.getElementById('cd-s');
+  const cdStart = document.getElementById('cd-start');
+  const cdReset = document.getElementById('cd-reset');
+  const cdPresets = document.getElementById('cd-presets');
+
+  let cdRunning = false, cdTargetMs = 0, cdRemaining = 0, cdTimer = null;
+  let cdEditing = true;
+
+  function readCdInput() {
+    return (parseInt(cdH.value) || 0) * 3600000 +
+           (parseInt(cdM.value) || 0) * 60000 +
+           (parseInt(cdS.value) || 0) * 1000;
+  }
+
+  function setCdInput(ms) {
+    const t = formatTime(ms);
+    cdH.value = t.h;
+    cdM.value = t.m;
+    cdS.value = t.s;
+  }
+
+  function showCdEdit() {
+    cdEditing = true;
+    cdInput.style.display = 'flex';
+    cdDisplayEl.style.display = 'none';
+    cdPresets.style.display = 'flex';
+  }
+
+  function showCdRun() {
+    cdEditing = false;
+    cdInput.style.display = 'none';
+    cdDisplayEl.style.display = 'flex';
+    cdPresets.style.display = 'none';
+  }
+
+  function cdRender(ms) {
+    const t = formatTime(Math.abs(ms));
+    document.getElementById('cd-display-h').textContent = t.h;
+    document.getElementById('cd-display-m').textContent = t.m;
+    document.getElementById('cd-display-s').textContent = t.s;
+    document.getElementById('cd-display-cs').textContent = '.' + t.cs;
+    document.title = `倒计时 ${t.h}:${t.m}:${t.s}`;
+  }
+
+  function cdFinish() {
+    clearInterval(cdTimer);
+    cdRunning = false;
+    cdTimer = null;
+    cdRender(0);
+    beep();
+    // flash title
+    let count = 0, flashing = true;
+    const flashInterval = setInterval(() => {
+      document.title = (++count % 2 === 0) ? '⏰ 时间到！' : '           ';
+      if (count >= 10) { clearInterval(flashInterval); document.title = '计时器'; }
+    }, 500);
+    notify('倒计时结束', '设定的时间已经到了！');
+    cdStart.textContent = '开始';
+    cdStart.classList.remove('running');
+    cdReset.disabled = true;
+    showCdEdit();
+    setCdInput(0);
+  }
+
+  cdStart.addEventListener('click', () => {
+    if (cdRunning) {
+      clearInterval(cdTimer);
+      cdRunning = false;
+      cdTimer = null;
+      cdStart.textContent = '继续';
+      cdStart.classList.remove('running');
+      cdReset.disabled = false;
+      return;
+    }
+    let total;
+    if (cdEditing) {
+      total = readCdInput();
+      if (total <= 0) return;
+      cdRemaining = total;
+      showCdRun();
+    }
+    const startNow = performance.now();
+    cdTargetMs = startNow + cdRemaining;
+    cdTimer = setInterval(() => {
+      const now = performance.now();
+      cdRemaining = cdTargetMs - now;
+      if (cdRemaining <= 0) {
+        cdFinish();
+      } else {
+        cdRender(cdRemaining);
+      }
+    }, 10);
+    cdRunning = true;
+    cdStart.textContent = '暂停';
+    cdStart.classList.add('running');
+    cdReset.disabled = false;
+    cdRender(cdRemaining);
+  });
+
+  cdReset.addEventListener('click', () => {
+    clearInterval(cdTimer);
+    cdRunning = false;
+    cdTimer = null;
+    cdRemaining = 0;
+    cdStart.textContent = '开始';
+    cdStart.classList.remove('running');
+    cdReset.disabled = true;
+    showCdEdit();
+    setCdInput(0);
+    document.title = '计时器';
+  });
+
+  cdPresets.addEventListener('click', (e) => {
+    if (!cdEditing) return;
+    const btn = e.target.closest('.preset');
+    if (!btn) return;
+    const secs = parseInt(btn.dataset.s);
+    setCdInput(secs * 1000);
+    // highlight
+    cdPresets.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    cdH.blur(); cdM.blur(); cdS.blur();
+  });
+
+  // clamp input values
+  [cdH, cdM, cdS].forEach(el => {
+    el.addEventListener('input', () => {
+      cdPresets.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+      let v = parseInt(el.value) || 0;
+      if (el === cdH) v = Math.min(99, Math.max(0, v));
+      else v = Math.min(59, Math.max(0, v));
+      el.value = fmt(v);
+    });
+    el.addEventListener('focus', () => el.select());
+  });
+
+  // ==================== Tab 切换 ====================
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const mode = tab.dataset.mode;
+      if (mode === 'stopwatch') {
+        swPanel.style.display = 'block';
+        cdPanel.style.display = 'none';
+        if (!swRunning) swRender(swElapsed);
+        else { swRender(performance.now() - swStartTime); document.title = `秒表 ${formatTime(performance.now() - swStartTime).h}:${formatTime(performance.now() - swStartTime).m}:${formatTime(performance.now() - swStartTime).s}`; }
+      } else {
+        swPanel.style.display = 'none';
+        cdPanel.style.display = 'block';
+        document.title = '倒计时';
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
